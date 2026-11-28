@@ -1,143 +1,258 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#11192d">
+<meta name="theme-color" content="#210b20">
 <title>Study Reader</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; background: #11192d; color: #f1f4ff; font: 1rem/1.55 system-ui, sans-serif; }
-  main { width: min(48rem, 100% - 2rem); margin: 0 auto; padding: clamp(2rem, 8vw, 6rem) 0; }
-  h1 { margin: 0; font-size: clamp(2.4rem, 7vw, 4.2rem); line-height: 1.1; letter-spacing: -.06em; }
-  p { color: #bdc8e2; }
-  section { margin-top: 2rem; background: #1a2540; border: 1px solid #344261; border-radius: 1.25rem; padding: clamp(1rem, 4vw, 2rem); }
-  label { display: block; font-weight: 650; margin-bottom: .4rem; }
-  textarea, select, button { font: inherit; color: inherit; }
-  textarea { display: block; width: 100%; min-height: 16rem; resize: vertical; padding: 1rem; border: 1px solid #546586; border-radius: .75rem; background: #10182b; }
-  textarea::placeholder { color: #a5b4d2; }
-  .settings, .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-top: 1rem; }
-  .voice { flex: 1 1 14rem; min-width: 0; }
-  select { width: 100%; background: #10182b; border: 1px solid #546586; border-radius: .55rem; padding: .55rem; }
-  button { border: 1px solid #546586; border-radius: .55rem; padding: .55rem 1.1rem; background: transparent; cursor: pointer; }
-  button.primary { background: #a7efcc; border-color: #a7efcc; color: #101f20; font-weight: 750; }
-  button:disabled { opacity: .45; cursor: default; }
-  :focus-visible { outline: 3px solid #a7efcc; outline-offset: 3px; }
-  #status { margin: .85rem 0 0; min-height: 1.55em; }
+* { box-sizing: border-box; }
+:root { color-scheme: dark; font: 1rem/1.6 system-ui, sans-serif; color: #fff2f8; background: #210b20; }
+body { margin: 0; background: radial-gradient(ellipse at 70% 0%, #541532, transparent 46rem); min-height: 100vh; }
+main { width: min(72rem, 100% - 2rem); margin: auto; padding: 2rem 0 4rem; }
+header { position: relative; display: flex; align-items: flex-end; min-height: 16rem; padding: clamp(1.25rem, 5vw, 3rem); border-radius: 1.6rem; overflow: hidden; isolation: isolate; border: 1px solid #a74571; background: radial-gradient(ellipse at 80% 40%, #942052, transparent 65%), #300c26; }
+header::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg,#210b20ed 3%,#210b20a8 40%,transparent 78%), url('night-drive.jpg') center 54% / cover; }
+header p { margin: .55rem 0 0; color: #ffd3e5; }
+h1,h2 { margin: 0; line-height: 1.1; }
+h1 { font-size: clamp(2.7rem, 8vw, 5.4rem); letter-spacing: -.065em; text-shadow: 0 0 28px #ff4f9a55; }
+h2 { font-size: 1.25rem; }
+.deck { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
+.panel { background: #321329; border: 1px solid #813455; border-radius: 1.2rem; padding: clamp(1rem, 3vw, 1.6rem); min-width: 0; }
+label { display: block; font-weight: 700; }
+textarea, select, button { font: inherit; color: inherit; }
+textarea, .transcript { width: 100%; height: 18rem; margin-top: .75rem; border-radius: .75rem; border: 1px solid #864662; background: #200c1c; padding: .85rem; }
+textarea { display: block; resize: vertical; }
+textarea::placeholder, .empty { color: #d7a7bc; }
+.transcript { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+mark { background: #ff9ac6; color: #300a20; border-radius: .2rem; box-shadow: 0 0 .7rem #ff589a65; }
+.settings, .controls { display: flex; flex-wrap: wrap; gap: .65rem; align-items: end; margin-top: .85rem; }
+.voice { flex: 1 1 12rem; min-width: 0; }
+select, button { background: #411632; border: 1px solid #a85679; border-radius: .65rem; padding: .5rem .75rem; }
+select { width: 100%; margin-top: .25rem; }
+button { cursor: pointer; }
+button.primary { border-color: #ff82b3; background: #ff82b3; color: #350a24; font-weight: 800; }
+button:disabled { opacity: .45; cursor: default; }
+:focus-visible { outline: 3px solid #ffadd0; outline-offset: 3px; }
+#status { color: #ffd0e3; margin: .65rem 0 0; min-height: 1.6em; }
+@media (max-width: 740px) { .deck { grid-template-columns: 1fr; } header { min-height: 13rem; } }
 </style>
+</head>
+<body>
 <main>
-  <h1>Study Reader</h1>
-  <p>Paste your lesson script and listen at your own pace.</p>
-  <section aria-label="Text reader">
-    <label for="script">Lesson script</label>
-    <textarea id="script" placeholder="Paste your script here…"></textarea>
-    <div class="settings">
-      <div class="voice"><label for="voice">Voice</label><select id="voice"><option value="">Browser default</option></select></div>
-      <div><label for="pace">Speed</label><select id="pace"><option value=".8">0.8×</option><option value="1" selected>1×</option><option value="1.2">1.2×</option><option value="1.5">1.5×</option></select></div>
-    </div>
-    <div class="controls">
-      <button type="button" class="primary" id="play" disabled>Play</button>
-      <button type="button" id="pause" disabled>Pause</button>
-      <button type="button" id="stop" disabled>Stop</button>
-    </div>
-    <p id="status" role="status"></p>
-  </section>
+  <header><div><h1>Study Reader</h1><p>Paste your lesson. Follow along as it plays.</p></div></header>
+  <div class="deck">
+    <section class="panel" aria-labelledby="script-label">
+      <h2><label id="script-label" for="script">Lesson script</label></h2>
+      <textarea id="script" placeholder="Paste your script here…"></textarea>
+      <div class="settings">
+        <div class="voice"><label for="voice">Voice</label><select id="voice"><option value="">Browser default</option></select></div>
+        <div><label for="pace">Speed</label><select id="pace"><option value=".8">0.8×</option><option value="1" selected>1×</option><option value="1.2">1.2×</option><option value="1.5">1.5×</option></select></div>
+        <button type="button" id="preview">Preview voice</button>
+      </div>
+    </section>
+    <section class="panel" aria-labelledby="read-along">
+      <h2 id="read-along">Read along</h2>
+      <div class="controls">
+        <button type="button" id="play" class="primary" disabled>Play</button>
+        <button type="button" id="pause" disabled>Pause</button>
+        <button type="button" id="stop" disabled>Stop</button>
+      </div>
+      <div id="transcript" class="transcript empty" tabindex="0">Your script will appear here.</div>
+      <p id="status" role="status"></p>
+    </section>
+  </div>
 </main>
 <script>
-const script = document.getElementById('script');
-const voice = document.getElementById('voice');
-const pace = document.getElementById('pace');
-const play = document.getElementById('play');
-const pause = document.getElementById('pause');
-const stop = document.getElementById('stop');
-const status = document.getElementById('status');
+const byId = id => document.getElementById(id);
+const script = byId('script');
+const voice = byId('voice');
+const pace = byId('pace');
+const play = byId('play');
+const pause = byId('pause');
+const stop = byId('stop');
+const preview = byId('preview');
+const transcript = byId('transcript');
+const status = byId('status');
 const speech = window.speechSynthesis;
-let session;
-let utterance;
+let reading;
+let active;
+let highlight;
 
-function updateControls(message = '') {
-  play.disabled = !speech || !script.value.trim() || Boolean(session);
-  pause.disabled = stop.disabled = !session;
-  pause.textContent = session?.paused ? 'Resume' : 'Pause';
+function controls(message = '') {
+  play.disabled = !script.value.trim() || Boolean(reading && !reading.paused);
+  pause.disabled = !reading;
+  stop.disabled = !active && !reading;
+  play.textContent = reading?.paused ? 'Resume' : 'Play';
   status.textContent = message;
 }
 
 function loadVoices() {
   const selected = voice.value;
-  const voices = speech.getVoices().filter(item => item.localService);
+  const items = speech.getVoices().filter(item => item.localService);
+  items.sort((a, b) => Number(b.lang.startsWith('en')) - Number(a.lang.startsWith('en')) || a.name.localeCompare(b.name));
   voice.replaceChildren(new Option('Browser default', ''));
-  for (const item of voices) {
-    voice.add(new Option(`${item.name} (${item.lang})`, item.voiceURI));
-  }
-  if (voices.some(item => item.voiceURI === selected)) voice.value = selected;
+  for (const item of items) voice.add(new Option(item.name + ' · ' + item.lang, item.voiceURI));
+  if (items.some(item => item.voiceURI === selected)) voice.value = selected;
 }
 
-function speakNext(current) {
-  if (session !== current || current.paused) return;
-  if (current.index === current.parts.length) {
-    session = utterance = undefined;
-    updateControls('Finished.');
+function render() {
+  transcript.replaceChildren();
+  transcript.classList.toggle('empty', !script.value.trim());
+  if (!script.value.trim()) {
+    transcript.textContent = 'Your script will appear here.';
     return;
   }
-
-  const next = new SpeechSynthesisUtterance(current.parts[current.index]);
-  next.voice = current.voice;
-  next.rate = current.rate;
-  utterance = next;
-  next.onend = () => {
-    if (session !== current || utterance !== next) return;
-    utterance = undefined;
-    current.index++;
-    speakNext(current);
-  };
-  next.onerror = () => {
-    if (session !== current || utterance !== next) return;
-    session = utterance = undefined;
-    updateControls('Playback failed. Try another voice or browser.');
-  };
-  speech.speak(next);
+  const fragment = document.createDocumentFragment();
+  let offset = 0;
+  const words = [];
+  for (const match of script.value.matchAll(/\S+/g)) {
+    fragment.append(document.createTextNode(script.value.slice(offset, match.index)));
+    const word = document.createElement('span');
+    word.textContent = match[0];
+    fragment.append(word);
+    words.push({start: match.index, end: match.index + match[0].length, element: word});
+    offset = match.index + match[0].length;
+  }
+  fragment.append(document.createTextNode(script.value.slice(offset)));
+  transcript.append(fragment);
+  transcript.words = words;
 }
 
-function stopPlayback(message) {
-  session = utterance = undefined;
+function pointTo(first, last = first) {
+  clearHighlight();
+  const range = transcript.words.slice(first, last + 1);
+  highlight = range.map(({element}) => {
+    const mark = document.createElement('mark');
+    mark.textContent = element.textContent;
+    element.replaceChildren(mark);
+    return element;
+  });
+  const element = highlight[0];
+  if (!element) return;
+  const outer = transcript.getBoundingClientRect();
+  const inner = element.getBoundingClientRect();
+  if (inner.top < outer.top || inner.bottom > outer.bottom) {
+    transcript.scrollTop += inner.top - outer.top - transcript.clientHeight / 3;
+  }
+}
+
+function clearHighlight() {
+  for (const span of highlight ?? []) span.textContent = span.textContent;
+  highlight = undefined;
+}
+
+function cancelSpeech() {
+  active = undefined;
   speech.cancel();
   if (speech.paused) speech.resume();
-  updateControls(message);
+}
+
+function utterance(text) {
+  const line = new SpeechSynthesisUtterance(text);
+  line.voice = speech.getVoices().find(item => item.voiceURI === voice.value) ?? null;
+  line.rate = Number(pace.value);
+  active = line;
+  return line;
+}
+
+function readChunk() {
+  const current = reading;
+  if (!current || current.paused) return;
+  const words = transcript.words;
+  const first = current.index;
+  if (first >= words.length) {
+    reading = active = undefined;
+    clearHighlight();
+    controls('Finished.');
+    return;
+  }
+  let last = first;
+  while (last + 1 < words.length && words[last + 1].end - words[first].start <= 200 &&
+         !/[.!?][”"')]*$/.test(words[last].element.textContent)) last++;
+  const offset = words[first].start;
+  const line = utterance(script.value.slice(offset, words[last].end));
+  let cursor = first;
+  line.onstart = () => {
+    if (active === line) {
+      pointTo(first, last);
+      controls('Playing. The current passage is highlighted until word timing is available.');
+    }
+  };
+  line.onboundary = event => {
+    if (active !== line || event.name === 'sentence') return;
+    while (cursor < last && words[cursor].end <= offset + event.charIndex) cursor++;
+    current.index = cursor;
+    pointTo(cursor);
+    if (status.textContent !== 'Playing.') controls('Playing.');
+  };
+  line.onend = () => {
+    if (active !== line) return;
+    active = undefined;
+    current.index = last + 1;
+    readChunk();
+  };
+  line.onerror = () => {
+    if (active !== line) return;
+    active = reading = undefined;
+    clearHighlight();
+    controls('Playback failed. Try another voice.');
+  };
+  speech.speak(line);
 }
 
 if (speech && 'SpeechSynthesisUtterance' in window) {
   loadVoices();
   speech.addEventListener('voiceschanged', loadVoices);
+  render();
+  controls();
   script.oninput = () => {
-    if (session) stopPlayback('Text changed. Press Play to start again.');
-    else updateControls();
+    cancelSpeech();
+    reading = undefined;
+    clearHighlight();
+    render();
+    controls();
   };
   play.onclick = () => {
-    const parts = script.value.trim().match(/[\s\S]{1,180}(?:[.!?](?=\s|$)|\s|$)|[\s\S]{1,180}/g)
-      .map(part => part.trim()).filter(Boolean);
-    session = {
-      parts, index: 0, paused: false,
-      voice: speech.getVoices().find(item => item.voiceURI === voice.value) ?? null,
-      rate: Number(pace.value)
-    };
-    updateControls('Playing.');
-    speakNext(session);
+    cancelSpeech();
+    reading ??= {index: 0, paused: false};
+    reading.paused = false;
+    controls('Playing.');
+    readChunk();
   };
   pause.onclick = () => {
-    if (session.paused) {
-      session.paused = false;
-      speech.resume();
-      if (!utterance) speakNext(session);
-      updateControls(session ? 'Playing.' : 'Finished.');
-    } else {
-      session.paused = true;
-      speech.pause();
-      updateControls('Paused.');
-    }
+    reading.paused = true;
+    cancelSpeech();
+    controls('Paused.');
   };
-  stop.onclick = () => stopPlayback('Stopped.');
-  window.addEventListener('pagehide', () => stopPlayback(''));
+  stop.onclick = () => {
+    cancelSpeech();
+    reading = undefined;
+    clearHighlight();
+    controls('Stopped.');
+  };
+  preview.onclick = () => {
+    if (reading) reading.paused = true;
+    cancelSpeech();
+    const line = utterance('Here is how this voice sounds at your selected speed.');
+    controls('Previewing voice.');
+    line.onend = line.onerror = event => {
+      if (active !== line) return;
+      active = undefined;
+      controls(event.type === 'error' ? 'Voice preview failed. Try another voice.' : reading ? 'Paused. Press Resume to continue.' : 'Voice preview finished.');
+    };
+    speech.speak(line);
+  };
+  voice.onchange = pace.onchange = () => {
+    if (reading && !reading.paused) {
+      cancelSpeech();
+      readChunk();
+    } else if (active) preview.click();
+  };
+  window.addEventListener('pagehide', cancelSpeech);
 } else {
-  status.textContent = 'Speech playback is unavailable in this browser. Try Chrome or Edge.';
+  preview.disabled = true;
+  status.textContent = 'Speech playback is unavailable in this browser.';
 }
 </script>
+</body>
 </html>
