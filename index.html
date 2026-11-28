@@ -39,6 +39,11 @@ button:disabled { opacity: .45; cursor: default; }
 .prompt-panel { margin-top: 1rem; }
 .prompt-panel p, #copy-status { color: #ffd0e3; }
 #slides-prompt { height: auto; }
+.timeline { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .25rem .75rem; margin-top: .85rem; }
+.timeline input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: #ff82b3; }
+.timeline #timeline-time, #voice-note { color: #ffd0e3; font-size: .9rem; }
+.timeline #timeline-time { font-variant-numeric: tabular-nums; }
+#voice-note { margin: .5rem 0 0; }
 #status { color: #ffd0e3; margin: .65rem 0 0; min-height: 1.6em; }
 @media (max-width: 740px) { .deck { grid-template-columns: 1fr; } header { min-height: 13rem; } }
 </style>
@@ -55,6 +60,7 @@ button:disabled { opacity: .45; cursor: default; }
         <div><label for="pace">Speed</label><select id="pace"><option value=".8">0.8×</option><option value="1" selected>1×</option><option value="1.2">1.2×</option><option value="1.5">1.5×</option></select></div>
         <button type="button" id="preview">Preview voice</button>
       </div>
+      <p id="voice-note" hidden>Online voices are provided by your browser and may send your script to its speech service.</p>
     </section>
     <section class="panel" aria-labelledby="read-along">
       <h2 id="read-along">Read along</h2>
@@ -62,6 +68,11 @@ button:disabled { opacity: .45; cursor: default; }
         <button type="button" id="play" class="primary" disabled>Play</button>
         <button type="button" id="pause" disabled>Pause</button>
         <button type="button" id="stop" disabled>Stop</button>
+      </div>
+      <div class="timeline">
+        <label for="timeline">Playback position</label>
+        <span id="timeline-time">~0:00 / 0:00</span>
+        <input id="timeline" type="range" min="0" max="0" value="0" step="1" aria-describedby="timeline-time" disabled>
       </div>
       <p id="read-hint" class="read-hint">Click any word to play from there. Use the arrow keys to move between words and Enter to play.</p>
       <div id="transcript" class="transcript empty" aria-describedby="read-hint">Your script will appear here.</div>
@@ -98,6 +109,9 @@ const stop = byId('stop');
 const preview = byId('preview');
 const transcript = byId('transcript');
 const status = byId('status');
+const timeline = byId('timeline');
+const timing = byId('timeline-time');
+const voiceNote = byId('voice-note');
 const speech = window.speechSynthesis;
 const slidesPrompt = byId('slides-prompt');
 const copyStatus = byId('copy-status');
@@ -115,6 +129,28 @@ byId('copy-prompt').onclick = async () => {
 let reading;
 let active;
 let highlight;
+let position = 0;
+let scrubbing = false;
+
+function updateTimeline(index = position) {
+  const total = transcript.words?.length ?? 0;
+  timeline.disabled = total === 0;
+  timeline.max = total;
+  if (scrubbing) return;
+  timeline.value = index;
+  showTime(index);
+}
+
+function showTime(index) {
+  const total = Number(timeline.max);
+  const wordsPerMinute = 160 * Number(pace.value);
+  const format = words => {
+    const seconds = Math.round(words * 60 / wordsPerMinute);
+    return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+  };
+  timing.textContent = '~' + format(index) + ' / ' + format(total);
+  timeline.setAttribute('aria-valuetext', 'Word ' + Math.min(index + 1, total) + ' of ' + total);
+}
 
 function controls(message = '') {
   play.disabled = !script.value.trim() || Boolean(reading && !reading.paused);
@@ -126,15 +162,24 @@ function controls(message = '') {
 
 function loadVoices() {
   const selected = voice.value;
-  const items = speech.getVoices().filter(item => item.localService);
+  const items = speech.getVoices();
   items.sort((a, b) => Number(b.lang.startsWith('en')) - Number(a.lang.startsWith('en')) || a.name.localeCompare(b.name));
   voice.replaceChildren(new Option('Browser default', ''));
-  for (const item of items) voice.add(new Option(item.name + ' · ' + item.lang, item.voiceURI));
+  for (const [label, local] of [['On-device voices', true], ['Online voices', false]]) {
+    const group = document.createElement('optgroup');
+    group.label = label;
+    for (const item of items.filter(item => item.localService === local)) {
+      group.append(new Option(item.name + ' · ' + item.lang, item.voiceURI));
+    }
+    if (group.children.length) voice.append(group);
+  }
+  voiceNote.hidden = !items.some(item => !item.localService);
   if (items.some(item => item.voiceURI === selected)) voice.value = selected;
 }
 
 function render() {
   transcript.replaceChildren();
+  transcript.words = [];
   transcript.classList.toggle('empty', !script.value.trim());
   if (!script.value.trim()) {
     transcript.textContent = 'Your script will appear here.';
@@ -142,7 +187,7 @@ function render() {
   }
   const fragment = document.createDocumentFragment();
   let offset = 0;
-  const words = [];
+  const words = transcript.words;
   for (const match of script.value.matchAll(/\S+/g)) {
     fragment.append(document.createTextNode(script.value.slice(offset, match.index)));
     const word = document.createElement('span');
@@ -157,7 +202,6 @@ function render() {
   }
   fragment.append(document.createTextNode(script.value.slice(offset)));
   transcript.append(fragment);
-  transcript.words = words;
 }
 
 function pointTo(first, last = first) {
@@ -200,6 +244,8 @@ function utterance(text) {
 function playFromWord(index) {
   cancelSpeech();
   reading = {index, paused: false};
+  position = index;
+  updateTimeline();
   pointTo(index);
   controls('Playing.');
   readChunk();
@@ -217,6 +263,8 @@ function readChunk() {
   if (!current || current.paused) return;
   const words = transcript.words;
   const first = current.index;
+  position = first;
+  updateTimeline();
   if (first >= words.length) {
     reading = active = undefined;
     clearHighlight();
@@ -239,6 +287,8 @@ function readChunk() {
     if (active !== line || event.name === 'sentence') return;
     while (cursor < last && words[cursor].end <= offset + event.charIndex) cursor++;
     current.index = cursor;
+    position = cursor;
+    updateTimeline();
     pointTo(cursor);
     if (status.textContent !== 'Playing.') controls('Playing.');
   };
@@ -261,15 +311,38 @@ if (speech && 'SpeechSynthesisUtterance' in window) {
   loadVoices();
   speech.addEventListener('voiceschanged', loadVoices);
   render();
+  updateTimeline();
   controls();
   script.oninput = () => {
     cancelSpeech();
     reading = undefined;
     clearHighlight();
     render();
+    position = 0;
+    scrubbing = false;
+    updateTimeline();
     controls();
   };
-  play.onclick = () => playFromWord(reading?.index ?? 0);
+  play.onclick = () => playFromWord(reading?.index ?? (position < transcript.words.length ? position : 0));
+  timeline.oninput = () => {
+    scrubbing = true;
+    showTime(Number(timeline.value));
+  };
+  timeline.onchange = () => {
+    const target = Math.min(Number(timeline.value), transcript.words.length - 1);
+    scrubbing = false;
+    if (target < 0) return;
+    if (reading && !reading.paused) {
+      playFromWord(target);
+    } else {
+      cancelSpeech();
+      position = target;
+      if (reading) reading.index = target;
+      pointTo(target);
+      updateTimeline();
+      controls(reading ? 'Paused. Press Resume to continue.' : 'Press Play to start here.');
+    }
+  };
   transcript.onclick = event => {
     const word = event.target.closest('.read-word');
     if (!word || window.getSelection()?.toString()) return;
@@ -301,6 +374,8 @@ if (speech && 'SpeechSynthesisUtterance' in window) {
     cancelSpeech();
     reading = undefined;
     clearHighlight();
+    position = 0;
+    updateTimeline();
     controls('Stopped.');
   };
   preview.onclick = () => {
@@ -316,6 +391,7 @@ if (speech && 'SpeechSynthesisUtterance' in window) {
     speech.speak(line);
   };
   voice.onchange = pace.onchange = () => {
+    updateTimeline();
     if (reading && !reading.paused) {
       cancelSpeech();
       readChunk();
