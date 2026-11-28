@@ -24,6 +24,9 @@ textarea, .transcript { width: 100%; height: 18rem; margin-top: .75rem; border-r
 textarea { display: block; resize: vertical; }
 textarea::placeholder, .empty { color: #d7a7bc; }
 .transcript { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.read-word { cursor: pointer; }
+.read-word:hover { text-decoration: underline; text-decoration-color: #ff9ac6; text-underline-offset: .2em; }
+.read-hint { color: #ffd0e3; margin: .65rem 0 0; font-size: .9rem; }
 mark { background: #ff9ac6; color: #300a20; border-radius: .2rem; box-shadow: 0 0 .7rem #ff589a65; }
 .settings, .controls { display: flex; flex-wrap: wrap; gap: .65rem; align-items: end; margin-top: .85rem; }
 .voice { flex: 1 1 12rem; min-width: 0; }
@@ -57,7 +60,8 @@ button:disabled { opacity: .45; cursor: default; }
         <button type="button" id="pause" disabled>Pause</button>
         <button type="button" id="stop" disabled>Stop</button>
       </div>
-      <div id="transcript" class="transcript empty" tabindex="0">Your script will appear here.</div>
+      <p id="read-hint" class="read-hint">Click any word to play from there. Use the arrow keys to move between words and Enter to play.</p>
+      <div id="transcript" class="transcript empty" aria-describedby="read-hint">Your script will appear here.</div>
       <p id="status" role="status"></p>
     </section>
   </div>
@@ -109,6 +113,10 @@ function render() {
     fragment.append(document.createTextNode(script.value.slice(offset, match.index)));
     const word = document.createElement('span');
     word.textContent = match[0];
+    word.className = 'read-word';
+    word.setAttribute('role', 'button');
+    word.tabIndex = words.length === 0 ? 0 : -1;
+    word.dataset.index = words.length;
     fragment.append(word);
     words.push({start: match.index, end: match.index + match[0].length, element: word});
     offset = match.index + match[0].length;
@@ -153,6 +161,21 @@ function utterance(text) {
   line.rate = Number(pace.value);
   active = line;
   return line;
+}
+
+function playFromWord(index) {
+  cancelSpeech();
+  reading = {index, paused: false};
+  pointTo(index);
+  controls('Playing.');
+  readChunk();
+}
+
+function focusWord(word) {
+  const previous = transcript.querySelector('[tabindex="0"]');
+  if (previous) previous.tabIndex = -1;
+  word.tabIndex = 0;
+  word.focus({preventScroll: true});
 }
 
 function readChunk() {
@@ -212,12 +235,28 @@ if (speech && 'SpeechSynthesisUtterance' in window) {
     render();
     controls();
   };
-  play.onclick = () => {
-    cancelSpeech();
-    reading ??= {index: 0, paused: false};
-    reading.paused = false;
-    controls('Playing.');
-    readChunk();
+  play.onclick = () => playFromWord(reading?.index ?? 0);
+  transcript.onclick = event => {
+    const word = event.target.closest('.read-word');
+    if (!word || window.getSelection()?.toString()) return;
+    focusWord(word);
+    playFromWord(Number(word.dataset.index));
+  };
+  transcript.onkeydown = event => {
+    const word = event.target.closest('.read-word');
+    if (!word) return;
+    const index = Number(word.dataset.index);
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      playFromWord(index);
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const next = transcript.words[index + (event.key === 'ArrowLeft' ? -1 : 1)];
+      if (next) {
+        focusWord(next.element);
+        next.element.scrollIntoView({block: 'nearest'});
+      }
+    }
   };
   pause.onclick = () => {
     reading.paused = true;
