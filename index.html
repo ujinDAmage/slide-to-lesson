@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slide to Lesson</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#222a40;background:#f3f3fa;color-scheme:light}
+*{box-sizing:border-box} main{max-width:1100px;margin:auto;padding:56px 24px}
+header{margin-bottom:32px} h1{font-size:clamp(2.5rem,7vw,4.6rem);letter-spacing:-.07em;margin:0;color:#212044;line-height:1.05}
+p{line-height:1.55;color:#4e5268} .columns{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+section{background:white;border:1px solid #dedff0;border-radius:20px;padding:24px}
+h2{margin:0 0 12px;letter-spacing:-.025em} textarea{width:100%;min-height:280px;resize:vertical;padding:14px;border:1px solid #cdcee0;border-radius:12px;font:inherit;line-height:1.55;background:#fafaff}
+label,button,select,input{font:inherit} button,a.download{background:#4540a0;color:white;border:0;border-radius:10px;padding:10px 14px;font-weight:650;cursor:pointer;text-decoration:none}
+button.secondary{background:#ecebfa;color:#302c78} button:disabled{opacity:.55;cursor:wait}
+.controls{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:14px}
+select{padding:8px;border:1px solid #cdcee0;border-radius:8px;background:white}
+small{display:block;margin:8px 0;color:#54596f} input[type=file]{width:100%;margin-bottom:12px} audio{width:100%;margin:12px 0}
+#status{min-height:1.55em;margin:0 0 12px} #status[data-error=true]{color:#a42132}
+:focus-visible{outline:3px solid #7169d4;outline-offset:3px}
+@media(max-width:720px){main{padding:32px 16px}.columns{grid-template-columns:1fr}section{padding:16px}}
+</style>
+<main>
+<header>
+  <h1>Slide to Lesson</h1>
+  <p>Turn your slides into a lesson you can listen to and save.</p>
+  <button class="secondary" id="demo" type="button">Try a finance example</button>
+</header>
+<p id="status" role="status" aria-live="polite"></p>
+<div class="columns">
+  <section>
+    <h2>Lecture notes</h2>
+    <label for="file">Import slides or notes</label>
+    <small>PowerPoint, PDF or TXT · Up to 12 MB</small>
+    <input id="file" type="file" accept=".pptx,.pdf,.txt">
+    <textarea id="notes" aria-label="Lecture notes" placeholder="Paste your notes or import a file above."></textarea>
+    <div class="controls"><button id="draft" type="button">Draft with AI</button><button class="secondary" id="use-notes" type="button">Use notes as script</button></div>
+    <small>AI drafting sends the notes to OpenAI and requires an API key.</small>
+  </section>
+  <section>
+    <h2>Teaching script</h2>
+    <p>Review the draft or paste your own script before recording.</p>
+    <textarea id="script" aria-label="Teaching script" placeholder="The words you want read aloud." maxlength="24000"></textarea>
+    <div class="controls">
+      <label for="pace">Pace</label>
+      <select id="pace"><option value="slow">Slow</option><option value="normal" selected>Normal</option><option value="fast">Fast</option></select>
+      <button id="record" type="button">Generate audio</button>
+    </div>
+    <div id="result" hidden><audio id="audio" controls preload="metadata"></audio><a id="download" class="download" download="lesson.wav">Download WAV</a></div>
+  </section>
+</div>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const notes = byId("notes");
+const script = byId("script");
+const status = byId("status");
+const fileInput = byId("file");
+const controls = ["demo", "file", "notes", "draft", "use-notes", "script", "pace", "record"].map(byId);
+let audioUrl;
+
+async function run(message, task) {
+  status.textContent = message;
+  status.dataset.error = "false";
+  controls.forEach(control => control.disabled = true);
+  try {
+    status.textContent = await task();
+  } catch (error) {
+    status.dataset.error = "true";
+    status.textContent = error.message;
+  } finally {
+    controls.forEach(control => control.disabled = false);
+  }
+}
+
+async function post(path, data) {
+  const response = await fetch(path, {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)
+  });
+  if (!response.ok) throw new Error((await response.json()).error);
+  return response;
+}
+
+function clearAudio() {
+  byId("result").hidden = true;
+  const audio = byId("audio");
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+  if (audioUrl) URL.revokeObjectURL(audioUrl);
+  audioUrl = undefined;
+}
+
+byId("demo").onclick = () => run("Loading the example…", async () => {
+  const response = await fetch("/demo");
+  const example = await response.json();
+  clearAudio();
+  notes.value = example.notes;
+  script.value = example.script;
+  return "Example loaded. Generate audio to hear the lesson.";
+});
+
+fileInput.onchange = () => {
+  const file = fileInput.files[0];
+  fileInput.value = "";
+  if (!file) return;
+  run("Importing slides…", async () => {
+    if (file.size > 12 * 1024 * 1024) throw new Error("Choose a file under 12 MB.");
+    const url = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Could not read the selected file."));
+      reader.readAsDataURL(file);
+    });
+    const response = await post("/import", {name: file.name, file: url.split(",")[1]});
+    notes.value = (await response.json()).notes;
+    return "Text imported. Draft a lesson or use the notes as your script.";
+  });
+};
+
+byId("draft").onclick = () => run("Drafting the lesson…", async () => {
+  const response = await post("/draft", {notes: notes.value});
+  clearAudio();
+  script.value = (await response.json()).script;
+  return "Draft ready to review.";
+});
+
+byId("use-notes").onclick = () => run("Preparing notes…", async () => {
+  const text = notes.value.trim();
+  if (!text || text.length > 24000) {
+    throw new Error("Enter notes up to 24,000 characters. Split longer notes into sections.");
+  }
+  clearAudio();
+  script.value = text;
+  return "Notes copied to the script. Edit them or generate audio.";
+});
+
+script.oninput = clearAudio;
+byId("pace").onchange = clearAudio;
+byId("record").onclick = () => run("Generating audio…", async () => {
+  const response = await post("/record", {script: script.value, pace: byId("pace").value});
+  const recording = await response.blob();
+  clearAudio();
+  audioUrl = URL.createObjectURL(recording);
+  byId("audio").src = audioUrl;
+  byId("download").href = audioUrl;
+  byId("result").hidden = false;
+  return "Audio ready to play or download.";
+});
+</script>
+</html>

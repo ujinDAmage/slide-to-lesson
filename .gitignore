@@ -1,0 +1,6 @@
+__pycache__/
+.env
+.env.*
+*.wav
+*.pptx
+*.pdf
