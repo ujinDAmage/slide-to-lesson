@@ -10,4 +10,4 @@ The website does not store your script. Online voices may send it to your browse
 
 Drag **Playback position** to skip ahead or go back. Times are estimated from your word position and playback speed.
 
-Open `index.html` in a browser to preview the website.
+Open `index.html` in a browser to preview the website. https://ujindamage.github.io/slide-to-lesson/
