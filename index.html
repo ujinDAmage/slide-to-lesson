@@ -45,6 +45,12 @@ button:disabled { opacity: .45; cursor: default; }
 .timeline #timeline-time, #voice-note { color: #ffd0e3; font-size: .9rem; }
 .timeline #timeline-time { font-variant-numeric: tabular-nums; }
 #voice-note { margin: .5rem 0 0; }
+#private-revision { margin-top: 1rem; }
+#private-revision summary { cursor: pointer; font-weight: 750; }
+#private-revision input { max-width: 100%; }
+#revision-lessons details { margin-top: .75rem; }
+#revision-lessons ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .5rem; padding: 0; list-style: none; }
+#revision-lessons button { width: 100%; height: 100%; text-align: left; }
 #status { color: #ffd0e3; margin: .65rem 0 0; min-height: 1.6em; }
 @media (max-width: 740px) { .deck { grid-template-columns: 1fr; } header { min-height: 13rem; } }
 </style>
@@ -52,6 +58,14 @@ button:disabled { opacity: .45; cursor: default; }
 <body>
 <main>
   <header><div><h1>Study Reader</h1><p>Paste your lesson. Follow along as it plays.</p></div></header>
+  <details class="panel" id="private-revision">
+    <summary>My revision lessons</summary>
+    <p>Import your revision HTML file once. Lessons are saved in this browser.</p>
+    <label for="revision-file">Revision file</label>
+    <input id="revision-file" type="file" accept=".html">
+    <p id="revision-status" role="status"></p>
+    <div id="revision-lessons"></div>
+  </details>
   <div class="deck">
     <section class="panel" aria-labelledby="script-label">
       <h2><label id="script-label" for="script">Lesson script</label></h2>
@@ -424,6 +438,74 @@ if (speech && 'SpeechSynthesisUtterance' in window) {
   preview.disabled = true;
   status.textContent = 'Speech playback is unavailable in this browser.';
 }
+const revisionStorage = 'study-reader.revision-lessons';
+const revisionStatus = byId('revision-status');
+const revisionList = byId('revision-lessons');
+const revisionFile = byId('revision-file');
+
+function renderRevision(courses) {
+  if (!Array.isArray(courses) || courses.length !== 2 || !courses.every(course =>
+    Array.isArray(course) && course.length > 0 && course.length <= 50 && course.every(lesson =>
+      Array.isArray(lesson) && lesson.length >= 2 && lesson.every(part => typeof part === 'string' && part.trim())
+    )
+  )) throw new Error('Choose a valid revision HTML file.');
+
+  revisionList.replaceChildren();
+  courses.forEach((lessons, subject) => {
+    const group = document.createElement('details');
+    group.open = subject === 0;
+    const title = document.createElement('summary');
+    title.textContent = subject === 0 ? 'FINSTA · Financial Statistics' : 'FINMAN · Financial Management';
+    const list = document.createElement('ul');
+    lessons.forEach(([heading, ...paragraphs], index) => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = (subject === 0 ? 'Topic ' : 'Lecture ') + (index + 1) + ' · ' + heading;
+      button.onclick = () => {
+        script.value = [heading + '.', ...paragraphs].join('\n\n');
+        script.dispatchEvent(new Event('input'));
+        revisionStatus.textContent = 'Loaded ' + button.textContent + '.';
+        if (speech && 'SpeechSynthesisUtterance' in window) playFromWord(0);
+      };
+      item.append(button);
+      list.append(item);
+    });
+    group.append(title, list);
+    revisionList.append(group);
+  });
+  byId('private-revision').open = true;
+}
+
+revisionFile.onchange = async () => {
+  const file = revisionFile.files[0];
+  revisionFile.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 2_000_000) throw new Error('Choose a revision HTML file under 2 MB.');
+    const source = await file.text();
+    const match = source.match(/^const courseLessons = (.+);$/m);
+    if (!match) throw new Error('Choose a valid revision HTML file.');
+    const courses = JSON.parse(match[1]);
+    renderRevision(courses);
+    try {
+      localStorage.setItem(revisionStorage, JSON.stringify(courses));
+      revisionStatus.textContent = 'Revision lessons saved in this browser.';
+    } catch {
+      revisionStatus.textContent = 'Lessons loaded for this visit. Browser storage is unavailable.';
+    }
+  } catch {
+    revisionStatus.textContent = 'Could not import this file. Choose your revision HTML file.';
+  }
+};
+
+try {
+  const stored = localStorage.getItem(revisionStorage);
+  if (stored) renderRevision(JSON.parse(stored));
+} catch {
+  revisionStatus.textContent = 'Import your revision file to open your lessons.';
+}
+
 </script>
 </body>
 </html>
