@@ -16,7 +16,7 @@ header p { margin: .55rem 0 0; color: #ffd3e5; }
 h1,h2 { margin: 0; line-height: 1.1; }
 h1 { font-size: clamp(2.7rem, 8vw, 5.4rem); letter-spacing: -.065em; text-shadow: 0 0 28px #ff4f9a55; }
 h2 { font-size: 1.25rem; }
-.deck { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
 .panel { background: #321329; border: 1px solid #813455; border-radius: 1.2rem; padding: clamp(1rem, 3vw, 1.6rem); min-width: 0; }
 label { display: block; font-weight: 700; }
 textarea, select, button { font: inherit; color: inherit; }
@@ -52,6 +52,8 @@ button:disabled { opacity: .45; cursor: default; }
 #revision-lessons ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .5rem; padding: 0; list-style: none; }
 #revision-lessons button { width: 100%; height: 100%; text-align: left; }
 #repeat[aria-pressed="true"] { background: #ff82b3; color: #350a24; }
+.icon-button { display: inline-grid; place-items: center; width: 2.85rem; height: 2.85rem; padding: 0; }
+.icon-button svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #status { color: #ffd0e3; margin: .65rem 0 0; min-height: 1.6em; }
 @media (max-width: 740px) { .deck { grid-template-columns: 1fr; } header { min-height: 13rem; } }
 </style>
@@ -59,14 +61,6 @@ button:disabled { opacity: .45; cursor: default; }
 <body>
 <main>
   <header><div><h1>Study Reader</h1><p>Paste your lesson. Follow along as it plays.</p></div></header>
-  <details class="panel" id="private-revision">
-    <summary>My revision lessons</summary>
-    <p>Import your revision HTML file once. Lessons are saved in this browser.</p>
-    <label for="revision-file">Revision file</label>
-    <input id="revision-file" type="file" accept=".html">
-    <p id="revision-status" role="status"></p>
-    <div id="revision-lessons"></div>
-  </details>
   <div class="deck">
     <section class="panel" aria-labelledby="script-label">
       <h2><label id="script-label" for="script">Lesson script</label></h2>
@@ -74,17 +68,26 @@ button:disabled { opacity: .45; cursor: default; }
       <div class="settings">
         <div class="voice"><label for="voice">Voice</label><select id="voice"><option value="">Browser default</option></select></div>
         <div><label for="pace">Speed</label><select id="pace"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="1.75">1.75×</option><option value="2">2×</option></select></div>
-        <button type="button" id="preview">Preview voice</button>
+        <button type="button" id="preview" class="icon-button" aria-label="Preview voice" title="Preview voice"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg></button>
       </div>
       <p id="voice-note" hidden>Online voices are provided by your browser and may send your script to its speech service.</p>
     </section>
+    <details class="panel" id="private-revision">
+    <summary>My revision lessons</summary>
+    <p>Import your revision HTML file once. Lessons are saved in this browser.</p>
+    <label for="revision-file">Revision file</label>
+    <input id="revision-file" type="file" accept=".html">
+    <p id="revision-status" role="status"></p>
+    <div id="revision-lessons"></div>
+  </details>
     <section class="panel" aria-labelledby="read-along">
       <h2 id="read-along">Read along</h2>
       <div class="controls">
-        <button type="button" id="play" class="primary" disabled>Play</button>
-        <button type="button" id="pause" disabled>Pause</button>
-        <button type="button" id="stop" disabled>Stop</button>
-        <button type="button" id="repeat" aria-pressed="false" disabled>Repeat</button>
+        <button type="button" id="play" class="icon-button primary" disabled aria-label="Play" title="Play"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z"/></svg></button>
+        <button type="button" id="pause" disabled class="icon-button" aria-label="Pause" title="Pause"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14"/></svg></button>
+        <button type="button" id="stop" disabled class="icon-button" aria-label="Stop" title="Stop"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
+        <button type="button" id="restart" class="icon-button" aria-label="Restart from beginning" title="Restart from beginning" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg></button>
+        <button type="button" id="repeat" aria-pressed="false" disabled class="icon-button" aria-label="Repeat" title="Repeat"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg></button>
       </div>
       <div class="timeline">
         <label for="timeline">Playback position</label>
@@ -111,7 +114,7 @@ Include a few quick review questions. Tell me to pause and think before giving e
 
 Return only the ready-to-read script in plain text. Write symbols and abbreviations the way they should be spoken.</textarea>
     <div class="controls">
-      <button type="button" class="primary" id="copy-prompt" data-copy="slides-prompt" data-status="copy-status">Copy prompt</button>
+      <button type="button" class="icon-button primary" id="copy-prompt" data-copy="slides-prompt" data-status="copy-status" aria-label="Copy prompt" title="Copy prompt"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/></svg></button>
       <span id="copy-status" role="status"></span>
     </div>
     </article>
@@ -129,7 +132,7 @@ For tables and graphs, name the relevant headings, axes, scales, and units, then
 
 Use short spoken sentences and brief paragraphs. Write all notation, abbreviations, and calculations the way they should sound aloud. Return only the plain-text narration ready to paste into Study Reader.</textarea>
       <div class="controls">
-        <button type="button" class="primary" data-copy="finance-prompt" data-status="finance-copy-status">Copy finance study prompt</button>
+        <button type="button" class="icon-button primary" data-copy="finance-prompt" data-status="finance-copy-status" aria-label="Copy finance study prompt" title="Copy finance study prompt"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/></svg></button>
         <span id="finance-copy-status" role="status"></span>
       </div>
     </article>
@@ -143,6 +146,7 @@ const pace = byId('pace');
 const play = byId('play');
 const pause = byId('pause');
 const stop = byId('stop');
+const restart = byId('restart');
 const repeat = byId('repeat');
 const preview = byId('preview');
 const transcript = byId('transcript');
@@ -195,7 +199,10 @@ function controls(message = '') {
   play.disabled = !script.value.trim() || Boolean(reading && !reading.paused);
   pause.disabled = !reading;
   stop.disabled = !active && !reading;
-  play.textContent = reading?.paused ? 'Resume' : 'Play';
+  const playLabel = reading?.paused ? 'Resume' : 'Play';
+  play.setAttribute('aria-label', playLabel);
+  play.title = playLabel;
+  restart.disabled = !script.value.trim();
   status.textContent = message;
 }
 
@@ -416,6 +423,7 @@ if (speech && 'SpeechSynthesisUtterance' in window) {
   repeat.onclick = () => {
     repeat.setAttribute('aria-pressed', String(repeat.getAttribute('aria-pressed') !== 'true'));
   };
+  restart.onclick = () => playFromWord(0);
   stop.onclick = () => {
     cancelSpeech();
     reading = undefined;
