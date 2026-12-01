@@ -51,6 +51,7 @@ button:disabled { opacity: .45; cursor: default; }
 #revision-lessons details { margin-top: .75rem; }
 #revision-lessons ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .5rem; padding: 0; list-style: none; }
 #revision-lessons button { width: 100%; height: 100%; text-align: left; }
+#repeat[aria-pressed="true"] { background: #ff82b3; color: #350a24; }
 #status { color: #ffd0e3; margin: .65rem 0 0; min-height: 1.6em; }
 @media (max-width: 740px) { .deck { grid-template-columns: 1fr; } header { min-height: 13rem; } }
 </style>
@@ -83,6 +84,7 @@ button:disabled { opacity: .45; cursor: default; }
         <button type="button" id="play" class="primary" disabled>Play</button>
         <button type="button" id="pause" disabled>Pause</button>
         <button type="button" id="stop" disabled>Stop</button>
+        <button type="button" id="repeat" aria-pressed="false" disabled>Repeat</button>
       </div>
       <div class="timeline">
         <label for="timeline">Playback position</label>
@@ -141,6 +143,7 @@ const pace = byId('pace');
 const play = byId('play');
 const pause = byId('pause');
 const stop = byId('stop');
+const repeat = byId('repeat');
 const preview = byId('preview');
 const transcript = byId('transcript');
 const status = byId('status');
@@ -298,6 +301,9 @@ function readChunk() {
   const current = reading;
   if (!current || current.paused) return;
   const words = transcript.words;
+  if (current.index === words.length && words.length && repeat.getAttribute('aria-pressed') === 'true') {
+    current.index = 0;
+  }
   const first = current.index;
   position = first;
   updateTimeline();
@@ -405,6 +411,10 @@ if (speech && 'SpeechSynthesisUtterance' in window) {
     reading.paused = true;
     cancelSpeech();
     controls('Paused.');
+  };
+  repeat.disabled = false;
+  repeat.onclick = () => {
+    repeat.setAttribute('aria-pressed', String(repeat.getAttribute('aria-pressed') !== 'true'));
   };
   stop.onclick = () => {
     cancelSpeech();
