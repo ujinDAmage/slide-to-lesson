@@ -59,6 +59,10 @@ button:disabled { opacity: .45; cursor: default; }
 #revision-lessons button { display: grid; gap: .15rem; }
 #revision-lessons small { color: #ffd0e3; }
 #revision-lessons button[aria-current="true"] { border-color: #ff82b3; background: #632447; }
+#revision-lessons li { display: flex; align-items: center; gap: .45rem; }
+#revision-lessons li button { flex: 1; min-width: 0; }
+.playlist-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .75rem; }
+#revision-playlist-status:empty { display: none; }
 #status { color: #ffd0e3; margin: .65rem 0 0; min-height: 1.6em; }
 @media (max-width: 740px) { .deck { grid-template-columns: 1fr; } header { min-height: 13rem; } }
 </style>
@@ -87,6 +91,7 @@ button:disabled { opacity: .45; cursor: default; }
       <input id="revision-file" type="file" accept=".html,.htm">
     </details>
     <p id="revision-status" role="status"></p>
+    <p id="revision-playlist-status" role="status"></p>
     <div id="revision-lessons"></div>
   </details>
     <section class="panel" aria-labelledby="read-along">
@@ -318,13 +323,14 @@ function readChunk() {
   const current = reading;
   if (!current || current.paused) return;
   const words = transcript.words;
-  if (current.index === words.length && words.length && repeat.getAttribute('aria-pressed') === 'true') {
+  if (current.index === words.length && words.length && !playlist && repeat.getAttribute('aria-pressed') === 'true') {
     current.index = 0;
   }
   const first = current.index;
   position = first;
   updateTimeline();
   if (first >= words.length) {
+    if (advancePlaylist()) return;
     reading = active = undefined;
     clearHighlight();
     controls('Finished.');
@@ -435,6 +441,7 @@ if (speech && 'SpeechSynthesisUtterance' in window) {
   };
   restart.onclick = () => playFromWord(0);
   stop.onclick = () => {
+    finishPlaylist();
     cancelSpeech();
     reading = undefined;
     clearHighlight();
@@ -473,7 +480,40 @@ const revisionFile = byId('revision-file');
 const revisionNowPlaying = byId('revision-now-playing');
 let revisionPack;
 let activeRevision;
+let playlist;
+let loadingPlaylistTrack = false;
 let importAttempt = 0;
+
+function finishPlaylist() {
+  playlist = undefined;
+  byId('revision-playlist-status').textContent = '';
+}
+
+function playPlaylistTrack() {
+  const {subject, tracks, position: trackPosition} = playlist;
+  loadingPlaylistTrack = true;
+  try {
+    selectRevision(subject, tracks[trackPosition], true);
+  } finally {
+    loadingPlaylistTrack = false;
+  }
+  byId('revision-playlist-status').textContent = (subject === 0 ? 'FINSTA' : 'FINMAN') +
+    ' playlist · Track ' + (trackPosition + 1) + ' of ' + tracks.length;
+}
+
+function advancePlaylist() {
+  if (!playlist) return false;
+  if (playlist.position + 1 < playlist.tracks.length) {
+    playlist.position++;
+  } else if (playlist.repeat.checked) {
+    playlist.position = 0;
+  } else {
+    finishPlaylist();
+    return false;
+  }
+  playPlaylistTrack();
+  return true;
+}
 
 function lessonText(lesson) {
   return [lesson[0] + '.', ...lesson.slice(1)].join('\n\n');
@@ -492,6 +532,7 @@ function selectRevision(subject, index, autoplay) {
 }
 
 script.addEventListener('input', () => {
+  if (!loadingPlaylistTrack) finishPlaylist();
   activeRevision = undefined;
   revisionList.querySelector('[aria-current="true"]')?.removeAttribute('aria-current');
   revisionNowPlaying.hidden = true;
@@ -505,6 +546,7 @@ function renderRevision(pack) {
     )
   )) throw new Error('Choose a valid revision HTML file.');
 
+  finishPlaylist();
   revisionPack = pack;
   revisionList.replaceChildren();
   let totalWords = 0;
@@ -514,6 +556,28 @@ function renderRevision(pack) {
     const title = document.createElement('summary');
     title.textContent = subject === 0 ? 'FINSTA · Financial Statistics' : 'FINMAN · Financial Management';
     const list = document.createElement('ul');
+    const tools = document.createElement('div');
+    tools.className = 'playlist-tools';
+    const selected = document.createElement('button');
+    selected.type = 'button';
+    selected.textContent = 'Play selected';
+    selected.disabled = true;
+    const all = document.createElement('button');
+    all.type = 'button';
+    all.textContent = 'Play all';
+    const repeatLabel = document.createElement('label');
+    const loop = document.createElement('input');
+    loop.type = 'checkbox';
+    repeatLabel.append(loop, ' Repeat playlist');
+    const checks = [];
+    const start = tracks => {
+      if (!tracks.length || !speech || !('SpeechSynthesisUtterance' in window)) return;
+      playlist = {subject, tracks, position: 0, repeat: loop};
+      playPlaylistTrack();
+    };
+    all.onclick = () => start(lessons.map((_, index) => index));
+    selected.onclick = () => start(checks.flatMap((check, index) => check.checked ? [index] : []));
+    tools.append(all, selected, repeatLabel);
     lessons.forEach((lesson, index) => {
       const item = document.createElement('li');
       const button = document.createElement('button');
@@ -527,10 +591,15 @@ function renderRevision(pack) {
       button.dataset.lesson = subject + '-' + index;
       button.append(label, duration);
       button.onclick = () => selectRevision(subject, index, true);
-      item.append(button);
+      const check = document.createElement('input');
+      check.type = 'checkbox';
+      check.setAttribute('aria-label', 'Queue ' + label.textContent);
+      checks.push(check);
+      check.onchange = () => { selected.disabled = !checks.some(box => box.checked); };
+      item.append(check, button);
       list.append(item);
     });
-    group.append(title, list);
+    group.append(title, tools, list);
     revisionList.append(group);
   });
   byId('revision-current-file').textContent = 'Current file: ' + name + ' · ' + courses.flat().length +
