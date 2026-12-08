@@ -98,7 +98,9 @@ button:disabled { opacity: .45; cursor: default; }
       <h2 id="read-along">Read along</h2>
       <p id="revision-now-playing" hidden></p>
       <div class="controls">
+        <button type="button" id="previous-lecture" class="icon-button" disabled aria-label="Previous lecture" title="Previous lecture"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 5v14m13-14L9 12l10 7z"/></svg></button>
         <button type="button" id="play" class="icon-button primary" disabled aria-label="Play" title="Play"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z"/></svg></button>
+        <button type="button" id="next-lecture" class="icon-button" disabled aria-label="Next lecture" title="Next lecture"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
         <button type="button" id="pause" disabled class="icon-button" aria-label="Pause" title="Pause"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14"/></svg></button>
         <button type="button" id="stop" disabled class="icon-button" aria-label="Stop" title="Stop"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
         <button type="button" id="restart" class="icon-button" aria-label="Restart from beginning" title="Restart from beginning" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg></button>
@@ -289,8 +291,9 @@ function clearHighlight() {
 }
 
 function cancelSpeech() {
+  const hadActiveSpeech = Boolean(active);
   active = undefined;
-  speech.cancel();
+  if (hadActiveSpeech || speech.pending) speech.cancel();
   if (speech.paused) speech.resume();
 }
 
@@ -361,7 +364,10 @@ function readChunk() {
     if (active !== line) return;
     active = undefined;
     current.index = last + 1;
-    readChunk();
+    // Let the speech engine finish dispatching the previous utterance.
+    setTimeout(() => {
+      if (reading === current && !active) readChunk();
+    }, 0);
   };
   line.onerror = () => {
     if (active !== line) return;
@@ -437,7 +443,13 @@ if (speech && 'SpeechSynthesisUtterance' in window) {
   };
   repeat.disabled = false;
   repeat.onclick = () => {
-    repeat.setAttribute('aria-pressed', String(repeat.getAttribute('aria-pressed') !== 'true'));
+    if (playlist) {
+      playlist.repeat.checked = !playlist.repeat.checked;
+      updatePlaylistControls();
+    } else {
+      singleRepeat = !singleRepeat;
+      updatePlaylistControls();
+    }
   };
   restart.onclick = () => playFromWord(0);
   stop.onclick = () => {
@@ -468,7 +480,10 @@ if (speech && 'SpeechSynthesisUtterance' in window) {
       readChunk();
     } else if (active) preview.click();
   };
-  window.addEventListener('pagehide', cancelSpeech);
+  window.addEventListener('pagehide', () => {
+    if (reading) reading.paused = true;
+    cancelSpeech();
+  });
 } else {
   preview.disabled = true;
   status.textContent = 'Speech playback is unavailable in this browser.';
@@ -481,12 +496,28 @@ const revisionNowPlaying = byId('revision-now-playing');
 let revisionPack;
 let activeRevision;
 let playlist;
+let singleRepeat = false;
+const previousLecture = byId('previous-lecture');
+const nextLecture = byId('next-lecture');
+previousLecture.onclick = () => stepPlaylist(-1);
+nextLecture.onclick = () => stepPlaylist(1);
+
+function updatePlaylistControls() {
+  const looping = Boolean(playlist?.repeat.checked);
+  previousLecture.disabled = !playlist || (!looping && playlist.position === 0);
+  nextLecture.disabled = !playlist || (!looping && playlist.position === playlist.tracks.length - 1);
+  const label = playlist ? 'Repeat playlist' : 'Repeat current script';
+  repeat.setAttribute('aria-label', label);
+  repeat.title = label;
+  repeat.setAttribute('aria-pressed', String(playlist ? looping : singleRepeat));
+}
 let loadingPlaylistTrack = false;
 let importAttempt = 0;
 
 function finishPlaylist() {
   playlist = undefined;
   byId('revision-playlist-status').textContent = '';
+  updatePlaylistControls();
 }
 
 function playPlaylistTrack() {
@@ -499,20 +530,29 @@ function playPlaylistTrack() {
   }
   byId('revision-playlist-status').textContent = (subject === 0 ? 'FINSTA' : 'FINMAN') +
     ' playlist · Track ' + (trackPosition + 1) + ' of ' + tracks.length;
+  updatePlaylistControls();
+}
+
+function stepPlaylist(direction) {
+  if (!playlist) return false;
+  const count = playlist.tracks.length;
+  let next = playlist.position + direction;
+  if (next < 0 || next >= count) {
+    if (!playlist.repeat.checked) return false;
+    next = (next + count) % count;
+  }
+  playlist.position = next;
+  playPlaylistTrack();
+  return true;
 }
 
 function advancePlaylist() {
-  if (!playlist) return false;
-  if (playlist.position + 1 < playlist.tracks.length) {
-    playlist.position++;
-  } else if (playlist.repeat.checked) {
-    playlist.position = 0;
-  } else {
+  if (stepPlaylist(1)) return true;
+  if (playlist) {
     finishPlaylist();
-    return false;
+    byId('revision-playlist-status').textContent = 'Playlist finished.';
   }
-  playPlaylistTrack();
-  return true;
+  return false;
 }
 
 function lessonText(lesson) {
@@ -569,6 +609,7 @@ function renderRevision(pack) {
     const loop = document.createElement('input');
     loop.type = 'checkbox';
     repeatLabel.append(loop, ' Repeat playlist');
+    loop.onchange = updatePlaylistControls;
     const checks = [];
     const start = tracks => {
       if (!tracks.length || !speech || !('SpeechSynthesisUtterance' in window)) return;
@@ -577,7 +618,19 @@ function renderRevision(pack) {
     };
     all.onclick = () => start(lessons.map((_, index) => index));
     selected.onclick = () => start(checks.flatMap((check, index) => check.checked ? [index] : []));
-    tools.append(all, selected, repeatLabel);
+    const selectAll = document.createElement('button');
+    selectAll.type = 'button';
+    selectAll.textContent = 'Select all';
+    const updateSelection = () => {
+      selected.disabled = !checks.some(box => box.checked);
+      selectAll.textContent = checks.every(box => box.checked) ? 'Clear selection' : 'Select all';
+    };
+    selectAll.onclick = () => {
+      const checked = !checks.every(box => box.checked);
+      checks.forEach(box => { box.checked = checked; });
+      updateSelection();
+    };
+    tools.append(all, selected, selectAll, repeatLabel);
     lessons.forEach((lesson, index) => {
       const item = document.createElement('li');
       const button = document.createElement('button');
@@ -595,7 +648,7 @@ function renderRevision(pack) {
       check.type = 'checkbox';
       check.setAttribute('aria-label', 'Queue ' + label.textContent);
       checks.push(check);
-      check.onchange = () => { selected.disabled = !checks.some(box => box.checked); };
+      check.onchange = updateSelection;
       item.append(check, button);
       list.append(item);
     });
